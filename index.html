@@ -617,12 +617,13 @@ const golMat = new THREE.ShaderMaterial({
       bool wasAlive=alive>0.5;
       bool nextAlive=wasAlive?(n>=2.&&n<=3.):(n==3.);
       float nextAliveVal=nextAlive?1.:0.;
-      float nextDisp=nextAlive?1.:disp*uTrail;
+      // Preserve display value on death; the real-time fade pass owns decay.
+      float nextDisp=nextAlive?1.:disp;
       bool changed=nextAlive!=wasAlive;
       float nextStasis=changed?0.:min(stasis+1./255.,1.);
       if(uKillStatic>0.&&nextAlive){
         float threshold=1.-uKillStatic;
-        if(nextStasis>=threshold&&hash(vUv)<uKillStatic*0.3){nextAliveVal=0.;nextDisp=disp*uTrail;nextStasis=0.;}
+        if(nextStasis>=threshold&&hash(vUv)<uKillStatic*0.3){nextAliveVal=0.;nextDisp=disp;nextStasis=0.;}
       }
       gl_FragColor=vec4(nextDisp,nextAliveVal,nextStasis,1.);
     }`,
@@ -718,6 +719,7 @@ const halftoneMat = new THREE.ShaderMaterial({
       else if(uColorMode==2){float h=fract(sin(dot(ci,vec2(127.1,311.7)))*43758.5453);fill=pal(int(min(floor(h*4.),3.)),clt);}
       else if(uColorMode==3){fill=pal(int(min(floor(t*4.),3.)),clt);}
       else{fill=pal(uPalPick,t);}
+      mask*=clamp(l,0.,1.);   // fade dying cells toward bg (alive: l=1)
       gl_FragColor=vec4(mix(bg,fill,mask),1.);
     }`,
 });
@@ -746,6 +748,26 @@ const overlayMat = new THREE.ShaderMaterial({
       vec2 scaledDelta=(gl_FragCoord.xy-uMousePx)*(uScreenSize/uSimSize);
       if(length(scaledDelta)<uBrushRadius){ gl_FragColor=vec4(1.,1.,0.,1.); return; }
       gl_FragColor=cur;
+    }`,
+});
+
+// ── Real-time fade material ───────────────────────────────────
+// Decays a dead cell's display value toward 0 over a fixed wall-clock
+// duration, independent of simulation speed/framerate. Alive cells are
+// pinned to full brightness each frame.
+const FADE_SECONDS = 0.3;
+const fadeMat = new THREE.ShaderMaterial({
+  uniforms: { uState: {value:null}, uDecay: {value:0} },
+  vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.);}`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uState;
+    uniform float uDecay;
+    void main(){
+      vec4 c = texture2D(uState, vUv);
+      float disp = c.g > 0.5 ? 1.0 : max(c.r - uDecay, 0.0);
+      gl_FragColor = vec4(disp, c.g, c.b, 1.0);
     }`,
 });
 
@@ -863,9 +885,25 @@ function doPaint(px) {
   const t = rtCurrent; rtCurrent = rtNext; rtNext = t;
 }
 
+// ── Real-time fade pass ───────────────────────────────────────
+function fadePass(dt) {
+  fadeMat.uniforms.uState.value = rtCurrent.texture;
+  fadeMat.uniforms.uDecay.value = dt / FADE_SECONDS;
+  simMesh.material = fadeMat;
+  renderer.setRenderTarget(rtNext);
+  renderer.render(simScene, quadCam);
+  renderer.setRenderTarget(null);
+  const t = rtCurrent; rtCurrent = rtNext; rtNext = t;
+}
+
 // ── Render loop ───────────────────────────────────────────────
 let stepAccum = 0;
+let lastT = performance.now();
 function render() {
+  const now = performance.now();
+  const dt = Math.min((now - lastT) / 1000, 0.1); // clamp big tab-switch gaps
+  lastT = now;
+
   if (state.running) {
     stepAccum += state.speed;
     const steps = Math.floor(stepAccum);
@@ -874,6 +912,7 @@ function render() {
   } else {
     stepAccum = 0;
   }
+  fadePass(dt);
   if (performance.now() < paintUntil) doPaint(paintPx);
   halftoneMat.uniforms.uTex.value = rtCurrent.texture;
   renderer.setRenderTarget(null);
@@ -944,57 +983,38 @@ function tweenTo(target, onDone) {
 }
 
 // ── Bundled presets (from halftone-gol BUNDLED_PRESETS) ───────
-const BUNDLED_PRESETS = {"1":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"2":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0,"mid":0.11,"high":0.5,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"3":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":21,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"4":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"5":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"6":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":106,"cellW":0.3,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"7":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":55,"cellW":2.28,"cellH":2.5,"round":0.76,"rot":45,"spacing":0,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"8":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":22,"cellW":1.87,"cellH":0.3,"round":0,"rot":0,"spacing":0.09,"low":0,"mid":0.42,"high":1,"colorMode":3,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"9":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"10":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"11":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false}};
+const BUNDLED_PRESETS = {"1":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"2":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0,"mid":0.11,"high":0.5,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"3":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":21,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"4":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"5":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"6":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":106,"cellW":0.3,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"7":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":55,"cellW":2.28,"cellH":2.5,"round":0.76,"rot":45,"spacing":0,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"8":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":22,"cellW":1.87,"cellH":0.3,"round":0,"rot":0,"spacing":0.09,"low":0,"mid":0.42,"high":1,"colorMode":3,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"9":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"10":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"11":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"12":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":3,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false}};
 
 function triggerPreset(name) {
   const preset = BUNDLED_PRESETS[name];
   if (preset) tweenTo(preset);
 }
 
-// ── Section → preset mapping (same locations as pixel site) ──
-const SCROLL_MAP = [
-  ['section-hero',    '9'],
-  ['section-wl01',    '10'],
-  ['section-wl02',    '11'],
-  ['section-closing', '9'],
-];
-
-// ── Scroll-spy ────────────────────────────────────────────────
-// A thin detection band at viewport center decides the active section.
-// Tracking a visible set + only firing on *change* makes this
-// deterministic in both scroll directions and avoids re-tweening the
-// same preset (hero & closing both map to '9').
-const visible = new Set();
+// ── Scroll-driven presets ─────────────────────────────────────
+// Distribute presets 9–12 evenly across the full scroll range, so each
+// preset owns an equal slice of the page from start to end regardless of
+// how tall the individual section cards are. Fires only on change.
+const PRESET_SEQUENCE = ['9', '10', '11', '12'];
 let activePreset = null;
 
-function refreshActive() {
-  // First mapped section currently crossing the center band wins.
-  const row = SCROLL_MAP.find(([id]) => visible.has(id));
-  if (!row || row[1] === activePreset) return;
-  activePreset = row[1];
-  triggerPreset(activePreset);
+function onScroll() {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const p   = max > 0 ? Math.min(Math.max(window.scrollY / max, 0), 1) : 0;
+  const idx = Math.min(PRESET_SEQUENCE.length - 1, Math.floor(p * PRESET_SEQUENCE.length));
+  const preset = PRESET_SEQUENCE[idx];
+  if (preset !== activePreset) { activePreset = preset; triggerPreset(preset); }
 }
-
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(e => {
-    if (e.isIntersecting) visible.add(e.target.id);
-    else visible.delete(e.target.id);
-  });
-  refreshActive();
-}, { threshold: 0, rootMargin: '-45% 0px -45% 0px' });
-
-SCROLL_MAP.forEach(([id]) => {
-  const el = document.getElementById(id);
-  if (el) observer.observe(el);
-});
+window.addEventListener('scroll', onScroll, { passive: true });
+window.addEventListener('resize', onScroll);
 
 // ── Boot ──────────────────────────────────────────────────────
 rebuildSim();
 syncUniforms();
 render();
-// Apply initial preset once ready (hero also maps to '9')
+// Apply initial preset, then sync to the current scroll position.
 activePreset = '9';
 applyPreset(BUNDLED_PRESETS['9']);
+onScroll();
 
 </script>
 </body>
