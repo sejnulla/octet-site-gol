@@ -42,29 +42,20 @@ body {
   height: 100%;
 }
 
-/* ── Header ───────────────────────────────────────────────────── */
+/* ── Header — full-width, glass over GOL ──────────────────────── */
 #hdr {
   position: sticky;
   top: 0;
   z-index: 200;
   height: var(--hdr);
-  background: transparent;
+  background: rgba(245, 241, 234, 0.72);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
   border-bottom: 1px solid var(--brd);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#hdr-inner {
-  width: 100%;
-  max-width: 760px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 40px;
-  background: var(--bg);
-  height: 100%;
-  border-left: 1px solid var(--brd);
-  border-right: 1px solid var(--brd);
 }
 
 .logo {
@@ -88,32 +79,28 @@ nav a {
 }
 nav a:hover { color: var(--ink); }
 
-/* ── Single centered content column ──────────────────────────── */
-/* GOL canvas fills the viewport; content sits in a cream column  */
-/* centered on the page — GOL visible in both left & right margins */
+/* ── Floating card layout ─────────────────────────────────────── */
+/* Sections are individual cream cards centered on the GOL canvas  */
 #main {
-  display: flex;
-  justify-content: center;
-  min-height: calc(100vh - var(--hdr));
   position: relative;
   z-index: 1;
+  padding: 80px 0 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 48px;
 }
 
-#content {
-  width: 100%;
-  max-width: 760px;
-  background: var(--bg);
-  border-left: 1px solid var(--brd);
-  border-right: 1px solid var(--brd);
-  padding: 0 0 160px;
-}
-
-/* ── Section padding ──────────────────────────────────────────── */
+/* ── Section — individual floating card ──────────────────────── */
 .section {
-  padding: 80px 56px;
-  border-bottom: 1px solid var(--brd);
+  width: calc(100% - 80px);
+  max-width: 800px;
+  background: var(--bg);
+  padding: 72px 64px;
 }
-.section:last-child { border-bottom: none; }
+.section:not(:last-child) {
+  border-bottom: none; /* gap between cards replaces border */
+}
 
 /* ── Section label row ────────────────────────────────────────── */
 .sec-label {
@@ -302,19 +289,18 @@ nav a:hover { color: var(--ink); }
 
 /* ── Footer ───────────────────────────────────────────────────── */
 footer {
-  display: flex;
-  justify-content: center;
   position: relative;
   z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding: 0 40px 60px;
 }
 #footer-inner {
   width: 100%;
-  max-width: 760px;
+  max-width: 800px;
   background: var(--bg);
-  border-left: 1px solid var(--brd);
-  border-right: 1px solid var(--brd);
   border-top: 1px solid var(--brd);
-  padding: 36px 40px;
+  padding: 36px 64px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -346,10 +332,10 @@ footer {
 
 /* ── Mobile ──────────────────────────────────────────────────── */
 @media (max-width: 860px) {
-  #content { border-left: none; border-right: none; max-width: 100%; }
-  #hdr-inner { border-left: none; border-right: none; padding: 0 24px; }
-  #footer-inner { border-left: none; border-right: none; padding: 28px 24px; flex-direction: column; gap: 16px; }
-  .section { padding: 56px 28px; }
+  #hdr { padding: 0 20px; }
+  #main { padding: 40px 0 100px; gap: 24px; }
+  .section { width: calc(100% - 32px); padding: 48px 28px; }
+  #footer-inner { padding: 28px 28px; flex-direction: column; gap: 16px; }
   .hero-heading { font-size: 32px; }
   .wl-heading   { font-size: 26px; }
   .closing-h1   { font-size: 30px; }
@@ -366,26 +352,21 @@ footer {
 
 <!-- ── Header ─────────────────────────────────────────────────── -->
 <header id="hdr">
-  <div id="hdr-inner">
-    <a href="#" class="logo">Octet</a>
-    <nav>
-      <a href="#">Platform</a>
-      <a href="#">Architecture</a>
-      <a href="#">Use Cases</a>
-      <a href="#">SDK</a>
-      <a href="#">Pricing</a>
-      <a href="#">FAQs</a>
-      <a href="#">Terms</a>
-      <a href="#">Writing</a>
-    </nav>
-  </div>
+  <a href="#" class="logo">Octet</a>
+  <nav>
+    <a href="#">Platform</a>
+    <a href="#">Architecture</a>
+    <a href="#">Use Cases</a>
+    <a href="#">SDK</a>
+    <a href="#">Pricing</a>
+    <a href="#">FAQs</a>
+    <a href="#">Terms</a>
+    <a href="#">Writing</a>
+  </nav>
 </header>
 
-<!-- ── Two-column main ────────────────────────────────────────── -->
+<!-- ── Floating cards over GOL ───────────────────────────────── -->
 <div id="main">
-
-  <!-- Left: scrollable content (right side is transparent → GOL shows through) -->
-  <div id="content">
 
     <!-- ── Hero ─────────────────────────────────────────────── -->
     <section class="section" id="section-hero">
@@ -520,8 +501,6 @@ footer {
       <p class="closing-body">HTTP became HTTPS. The magnetic stripe became the EMV chip. The paper passport became the cryptographic chip. In every case, as the cost of fraud rose, the friction designed to compensate for not-knowing fell away. Location is next.</p>
       <h2 class="closing-h2">The ground is where the truth has been all along.</h2>
     </section>
-
-  </div><!-- /content -->
 
 </div><!-- /main -->
 
@@ -815,6 +794,35 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// ── Live paint on hover ───────────────────────────────────────
+// Hover anywhere on the page → paint GOL cells at cursor position
+const paintPx = new THREE.Vector2(-9999, -9999);
+let isHovering = false;
+
+document.addEventListener('mousemove', e => {
+  const mx = e.clientX / window.innerWidth;
+  const my = e.clientY / window.innerHeight;
+  paintPx.set(mx * simW, (1 - my) * simH);
+  isHovering = true;
+});
+document.addEventListener('mouseleave', () => { isHovering = false; });
+
+function doPaint(px) {
+  const dpr = renderer.getPixelRatio();
+  overlayMat.uniforms.uState.value      = rtCurrent.texture;
+  overlayMat.uniforms.uMode.value       = 0;
+  overlayMat.uniforms.uMousePx.value.copy(px);
+  overlayMat.uniforms.uSimSize.value.set(simW, simH);
+  overlayMat.uniforms.uScreenSize.value.set(
+    window.innerWidth * dpr, window.innerHeight * dpr);
+  overlayMat.uniforms.uBrushRadius.value =
+    state.brushSize * (window.innerHeight * dpr / simH);
+  simMesh.material = overlayMat;
+  renderer.setRenderTarget(rtCurrent);
+  renderer.render(simScene, quadCam);
+  renderer.setRenderTarget(null);
+}
+
 // ── Render loop ───────────────────────────────────────────────
 let stepAccum = 0;
 function render() {
@@ -826,6 +834,7 @@ function render() {
   } else {
     stepAccum = 0;
   }
+  if (isHovering) doPaint(paintPx);
   halftoneMat.uniforms.uTex.value = rtCurrent.texture;
   renderer.setRenderTarget(null);
   renderer.render(htScene, quadCam);
