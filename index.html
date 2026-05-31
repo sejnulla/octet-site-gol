@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Octet — Cryptographic Proof of Presence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=IBM+Plex+Mono:ital,wght@0,300;0,400;1,300&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* ── Reset + base ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:     #f5f1ea;
+  --ink:    #0d0d0c;
+  --dim:    #5b574e;
+  --brd:    rgba(13,13,12,0.08);
+  --mono:   'IBM Plex Mono', monospace;
+  --jet:    'JetBrains Mono', monospace;
+  --sans:   'IBM Plex Sans', sans-serif;
+  --hdr:    59px;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: transparent;   /* GOL canvas shows behind */
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── GOL canvas — fixed full-screen behind everything ─────────── */
+#c {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Header ───────────────────────────────────────────────────── */
+#hdr {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  height: var(--hdr);
+  background: var(--bg);
+  border-bottom: 1px solid var(--brd);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 40px;
+}
+
+.logo {
+  font-family: var(--jet);
+  font-weight: 400;
+  font-size: 13.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+nav { display: flex; gap: 24px; }
+nav a {
+  font-family: var(--sans);
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--dim);
+  text-decoration: none;
+  letter-spacing: 0.025em;
+  transition: color 0.12s;
+}
+nav a:hover { color: var(--ink); }
+
+/* ── Two-column 50/50 ─────────────────────────────────────────── */
+/* Left: content (opaque). Right: transparent — GOL shows through. */
+#main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: calc(100vh - var(--hdr));
+  align-items: start;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Content column ───────────────────────────────────────────── */
+#content {
+  background: var(--bg);
+  border-right: 1px solid var(--brd);
+  padding: 0 0 160px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Section padding ──────────────────────────────────────────── */
+.section {
+  padding: 80px 56px;
+  border-bottom: 1px solid var(--brd);
+}
+.section:last-child { border-bottom: none; }
+
+/* ── Section label row ────────────────────────────────────────── */
+.sec-label {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  margin-bottom: 28px;
+}
+.sec-label-rule {
+  display: inline-block;
+  width: 40px;
+  height: 2px;
+  background: var(--ink);
+  opacity: 0.18;
+  margin-right: 14px;
+  flex-shrink: 0;
+}
+
+/* ── Hero ─────────────────────────────────────────────────────── */
+.hero-heading {
+  font-family: var(--jet);
+  font-weight: 300;
+  font-size: clamp(40px, 5vw, 68px);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  margin-bottom: 40px;
+}
+
+.hero-body {
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--dim);
+  max-width: 480px;
+}
+
+/* ── Workload intro ───────────────────────────────────────────── */
+.wl-num {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  color: var(--dim);
+  margin-right: 6px;
+}
+
+.wl-heading {
+  font-family: var(--jet);
+  font-weight: 300;
+  font-size: clamp(28px, 3.5vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin-bottom: 28px;
+}
+
+.wl-intro {
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--dim);
+  margin-bottom: 48px;
+  padding-bottom: 48px;
+  border-bottom: 1px solid var(--brd);
+}
+
+/* ── Sub-section ──────────────────────────────────────────────── */
+.sub {
+  padding: 40px 0;
+  border-bottom: 1px solid var(--brd);
+}
+.sub:last-child { border-bottom: none; }
+
+.sub-num {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+  margin-bottom: 18px;
+}
+
+.sub-accent {
+  width: 80px;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(13,13,12,0.35) 0%, transparent 100%);
+  margin-bottom: 14px;
+}
+
+.sub-title {
+  font-family: var(--jet);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin-bottom: 18px;
+}
+
+.sub-body {
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--dim);
+  margin-bottom: 24px;
+}
+
+/* ── Predicate / regime pills ─────────────────────────────────── */
+.pills { display: flex; flex-direction: column; gap: 7px; }
+
+.pill-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+
+.pill-label {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  text-transform: uppercase;
+  flex-shrink: 0;
+  min-width: 54px;
+}
+
+.pill-value {
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  background: rgba(13,13,12,0.04);
+  border: 1px solid var(--brd);
+  border-radius: 2px;
+  padding: 3px 7px;
+  line-height: 1.5;
+}
+
+/* ── Closing ──────────────────────────────────────────────────── */
+#section-closing { padding-top: 96px; padding-bottom: 96px; }
+
+.closing-meta {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  text-transform: uppercase;
+  margin-bottom: 48px;
+}
+
+.closing-h1 {
+  font-family: var(--jet);
+  font-weight: 300;
+  font-size: clamp(36px, 4vw, 56px);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  margin-bottom: 36px;
+}
+
+.closing-body {
+  font-family: var(--sans);
+  font-weight: 300;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--dim);
+  max-width: 420px;
+  margin-bottom: 56px;
+}
+
+.closing-h2 {
+  font-family: var(--jet);
+  font-weight: 300;
+  font-size: clamp(28px, 3vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* ── Footer ───────────────────────────────────────────────────── */
+footer {
+  background: var(--bg);
+  border-top: 1px solid var(--brd);
+  padding: 36px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  position: relative;
+  z-index: 1;
+}
+.footer-brand {
+  font-family: var(--jet);
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.footer-address {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  color: var(--dim);
+  line-height: 1.7;
+}
+.footer-right {
+  font-family: var(--mono);
+  font-weight: 300;
+  font-size: 9.5px;
+  color: var(--dim);
+  text-align: right;
+  line-height: 1.7;
+}
+.footer-right a { color: var(--ink); text-decoration: none; }
+.footer-right a:hover { text-decoration: underline; }
+
+/* ── Mobile ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  #main {
+    grid-template-columns: 1fr;
+  }
+  #content { border-right: none; }
+  .section { padding: 56px 28px; }
+  .hero-heading { font-size: 32px; }
+  .wl-heading   { font-size: 26px; }
+  .closing-h1   { font-size: 30px; }
+  .closing-h2   { font-size: 24px; }
+  nav { display: none; }
+  #hdr { padding: 0 24px; }
+  footer { padding: 28px 24px; flex-direction: column; gap: 16px; }
+  .footer-right { text-align: left; }
+}
+</style>
+</head>
+<body>
+
+<!-- GOL canvas — fullscreen fixed background -->
+<canvas id="c"></canvas>
+
+<!-- ── Header ─────────────────────────────────────────────────── -->
+<header id="hdr">
+  <a href="#" class="logo">Octet</a>
+  <nav>
+    <a href="#">Platform</a>
+    <a href="#">Architecture</a>
+    <a href="#">Use Cases</a>
+    <a href="#">SDK</a>
+    <a href="#">Pricing</a>
+    <a href="#">FAQs</a>
+    <a href="#">Terms</a>
+    <a href="#">Writing</a>
+  </nav>
+</header>
+
+<!-- ── Two-column main ────────────────────────────────────────── -->
+<div id="main">
+
+  <!-- Left: scrollable content (right side is transparent → GOL shows through) -->
+  <div id="content">
+
+    <!-- ── Hero ─────────────────────────────────────────────── -->
+    <section class="section" id="section-hero">
+      <div class="sec-label">
+        <span class="sec-label-rule"></span>Use Cases
+      </div>
+      <h1 class="hero-heading">The SDK is live across two workloads.</h1>
+      <p class="hero-body">Account takeover, business email compromise, synthetic identity, payment fraud — all originate somewhere else, by definition. Sanctions screening, securities offerings, content licensing, gaming compacts — all turn on where the user actually is. Octet replaces guesswork with a hardware-signed predicate against the policy you set.</p>
+    </section>
+
+    <!-- ── Workload 01 ───────────────────────────────────────── -->
+    <section class="section" id="section-wl01">
+      <div class="sec-label">
+        <span class="sec-label-rule"></span><span class="wl-num">01</span>· Workload
+      </div>
+      <h2 class="wl-heading">Jurisdictional compliance and geofencing.</h2>
+      <p class="wl-intro">A sanctions screen runs on an IP address and a country code from a dropdown. A five-dollar VPN defeats it. Major IP geolocation databases disagree on the same address by an average of 620 kilometres. The largest sanctions fine in banking history was $8.9 billion. A recent one was $4.3 billion, and the CEO did prison time. OFAC violations are strict liability. Octet replaces the IP heuristic with a hardware-signed predicate over presence.</p>
+
+      <div class="sub" id="sub-0101">
+        <div class="sub-num">01.01</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">National exclusion: blocking the United States</h3>
+        <p class="sub-body">Unregistered securities offerings, certain derivatives, unlicensed gambling, and tokens that meet the Howey test all carry federal exposure. SEC Regulation S requires the seller to hold a reasonable belief that the buyer is outside the US. IP geolocation does not meet a defensible reasonable-belief standard. Self-attestation does not either.<br><br>Octet issues a hardware-signed proof before any session opens. The proof covers Puerto Rico, Guam, American Samoa, the US Virgin Islands, and the Northern Mariana Islands. Verifiable offline. Retained for audit. No raw coordinates leave the device.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">outside(us_polygon)</span></div>
+          <div class="pill-row"><span class="pill-label">Regime</span><span class="pill-value">Reg S · Howey · ATS · broker-dealer</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0102">
+        <div class="sub-num">01.02</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Sanctioned jurisdiction blocking</h3>
+        <p class="sub-body">OFAC and EU restrictive measures impose strict liability. Seventy-one million people in sanctioned jurisdictions live within 100 km of a border with a non-sanctioned territory. IP databases disagree on the same address by an average of 620 km — wider than the border between nearly every sanctioned and unsanctioned country on earth.<br><br>A regulator asking for evidence gets a signed predicate, not an IP heuristic.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">outside(sanctions_set)</span></div>
+          <div class="pill-row"><span class="pill-label">Regime</span><span class="pill-value">OFAC · EU restrictive measures</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0103">
+        <div class="sub-num">01.03</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">State-by-state activation</h3>
+        <p class="sub-body">A single platform can serve only the jurisdictions where it holds authorisation, or where federal preemption has been judicially confirmed. The geofence updates without a client release as state injunctions issue or lift. The same primitive supports county-level and municipal carve-outs, and tribal land where gaming compacts apply.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">inside(state_polygon)</span></div>
+          <div class="pill-row"><span class="pill-label">Regime</span><span class="pill-value">State securities · gaming compacts</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0104">
+        <div class="sub-num">01.04</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Sub-political zones: prisons, schools, stadiums</h3>
+        <p class="sub-body">Octet supports polygon definitions at any scale, from a single building to a campus to a stadium bowl. The same cryptographic guarantee as a national geofence. Operators publish their polygons; any compliant app honours them.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">outside(restricted_polygon)</span></div>
+          <div class="pill-row"><span class="pill-label">Regime</span><span class="pill-value">Venue ops · institutional policy</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Workload 02 ───────────────────────────────────────── -->
+    <section class="section" id="section-wl02">
+      <div class="sec-label">
+        <span class="sec-label-rule"></span><span class="wl-num">02</span>· Workload
+      </div>
+      <h2 class="wl-heading">Fraud prevention.</h2>
+      <p class="wl-intro">Account takeover, business email compromise, synthetic identities, AI-driven impersonation, payment fraud — every one originates somewhere else, by definition. When a proof of presence is bound to the device, the attacker fails. Generative AI has industrialised fraud; the only shield against perfect copies is ground truth that cannot be reproduced.</p>
+
+      <div class="sub" id="sub-0201">
+        <div class="sub-num">02.01</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Account takeover (invisible login)</h3>
+        <p class="sub-body">Octet runs alongside your existing auth. When the device produces a valid presence proof, your app can skip the push notification, the SMS code, the step-up challenge.<br><br>A criminal in Lagos logs in with stolen credentials and spoofs a Chicago IP to match the account holder. The IP checks pass. The device cannot produce a valid presence proof for Chicago. The proof fails. Your stack catches it. The real customer never sees a challenge.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">within(50m, account_action_origin)</span></div>
+          <div class="pill-row"><span class="pill-label">Anchor</span><span class="pill-value">ATO losses +23% YoY · MFA friction abandons 15–20%</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0202">
+        <div class="sub-num">02.02</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Business email compromise · wire approval</h3>
+        <p class="sub-body">Your CFO approves wires from HQ all day. Octet adds a signed proof that the approval originated at HQ. An attacker submits a wire request with compromised credentials. Their device is not at HQ. The proof fails. Existing controls take over.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">within(100m, hq_address)</span></div>
+          <div class="pill-row"><span class="pill-label">Anchor</span><span class="pill-value">63% of orgs hit by BEC · ~$130k avg loss</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0203">
+        <div class="sub-num">02.03</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Invoice fraud · supplier verification</h3>
+        <p class="sub-body">Invoices from suppliers whose device is at their registered address are fast-tracked. An attacker in Vietnam compromises a supplier's email account. Their device is not at the supplier's address. The proof fails before the invoice enters the approval queue.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">within(5km, supplier_address)</span></div>
+          <div class="pill-row"><span class="pill-label">Anchor</span><span class="pill-value">44% of companies hit by invoice fraud · $133k avg per incident</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0204">
+        <div class="sub-num">02.04</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Synthetic identity · multi-accounting</h3>
+        <p class="sub-body">Real users sign up normally. No CAPTCHA gauntlet, no KYC wall. A fraud ring spins up 1,000 wallets from a device farm in Shenzhen: blocked. Bot armies grinding gaming rewards from a data centre: gone. The predicate is non-collocation with existing accounts; the proof either holds or it does not.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">not_colocated_with(existing_accounts)</span></div>
+          <div class="pill-row"><span class="pill-label">Anchor</span><span class="pill-value">iGaming: ~15% revenue lost to multi-accounting · 26% fake accounts</span></div>
+        </div>
+      </div>
+
+      <div class="sub" id="sub-0205">
+        <div class="sub-num">02.05</div>
+        <div class="sub-accent"></div>
+        <h3 class="sub-title">Verified remote workforce</h3>
+        <p class="sub-body">Hire globally. The candidate claims Austin. Their device either produces a valid proof for Austin, or it does not. Octet adds a continuous, hardware-signed proof of jurisdiction to your existing compliance checks. The FBI has documented DPRK operatives at 300+ US companies; one indictment named fourteen operatives who generated $88 million over six years.</p>
+        <div class="pills">
+          <div class="pill-row"><span class="pill-label">Predicate</span><span class="pill-value">not_in([DPRK, IR, RU, BY, CU, SY])</span></div>
+          <div class="pill-row"><span class="pill-label">Anchor</span><span class="pill-value">DOJ Dec 2024 indictment · OFAC strict liability</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Closing ───────────────────────────────────────────── -->
+    <section class="section" id="section-closing">
+      <div class="closing-meta">From claims to predicates</div>
+      <h2 class="closing-h1">Every era trades trust for proof.</h2>
+      <p class="closing-body">HTTP became HTTPS. The magnetic stripe became the EMV chip. The paper passport became the cryptographic chip. In every case, as the cost of fraud rose, the friction designed to compensate for not-knowing fell away. Location is next.</p>
+      <h2 class="closing-h2">The ground is where the truth has been all along.</h2>
+    </section>
+
+  </div><!-- /content -->
+
+  <!-- Right column is intentionally empty — GOL canvas shows through -->
+
+</div><!-- /main -->
+
+<!-- ── Footer ──────────────────────────────────────────────────── -->
+<footer>
+  <div>
+    <div class="footer-brand">Octet</div>
+    <div class="footer-address">Bowling Green Lane, London EC1R.<br>Cryptographic Proof of Presence.</div>
+  </div>
+  <div class="footer-right">
+    <div>Contact</div>
+    <a href="mailto:hello@octetproof.com">hello@octetproof.com</a>
+    <div style="margin-top:4px;font-size:9px;letter-spacing:0.04em">Use Cases · v1</div>
+  </div>
+</footer>
+
+<!-- Three.js via importmap -->
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ══════════════════════════════════════════════════════════════
+// HALFTONE — GAME OF LIFE ENGINE (headless, no UI)
+// ══════════════════════════════════════════════════════════════
+
+// ── State ─────────────────────────────────────────────────────
+const DEFAULTS = {
+  simRes: 50, speed: 1, trail: 0.94, fill: 20, killStatic: 0.47,
+  wrap: true, running: true, paintMode: false, brushSize: 3,
+  mode: 1, density: 50, cellW: 1.71, cellH: 1.7, round: 0.44,
+  rot: 0, spacing: 0.08,
+  low: 0, mid: 0.42, high: 1.0,
+  colorMode: 2,
+  solid:  [0.659, 1.0, 0.039],
+  gLow:   [0.102, 0.2, 0.0],
+  gMid:   [0.525, 0.851, 0.0],
+  gHigh:  [0.933, 1.0, 0.729],
+  bg:     [0.957, 0.941, 0.918],
+  palPick: 2,
+  sizeFromBrt: true,
+  tweenDuration: 1.2,
+};
+const state = JSON.parse(JSON.stringify(DEFAULTS));
+
+// ── Renderer ──────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const quadGeo = new THREE.PlaneGeometry(2, 2);
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+// ── Seed material ─────────────────────────────────────────────
+const seedMat = new THREE.ShaderMaterial({
+  uniforms: { uSeed: {value:0}, uFill: {value:0.35}, uClear: {value:0} },
+  vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.);}`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform float uSeed, uFill;
+    uniform int uClear;
+    float hash(vec2 p){p=fract(p*vec2(234.34,435.345)+uSeed);p+=dot(p,p+34.23);return fract(p.x*p.y);}
+    void main(){
+      if(uClear==1){gl_FragColor=vec4(0,0,0,1);return;}
+      float v=hash(vUv)<uFill?1.:0.;
+      gl_FragColor=vec4(v,v,0.,1.);
+    }`,
+});
+
+// ── GOL simulation material ───────────────────────────────────
+const golMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uState:      {value:null},
+    uResolution: {value:new THREE.Vector2(200,200)},
+    uTrail:      {value:0},
+    uWrap:       {value:1},
+    uKillStatic: {value:0},
+    uFrameSeed:  {value:0},
+  },
+  vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.);}`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uState;
+    uniform vec2 uResolution;
+    uniform float uTrail, uKillStatic, uFrameSeed;
+    uniform int uWrap;
+    vec2 nb(vec2 uv,vec2 off){vec2 n=uv+off/uResolution;return uWrap==1?fract(n):clamp(n,0.,1.);}
+    float hash(vec2 p){p=fract(p*vec2(127.1,311.7)+uFrameSeed);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    void main(){
+      vec4 cur=texture2D(uState,vUv);
+      float disp=cur.r,alive=cur.g,stasis=cur.b;
+      float n=0.;
+      for(int dy=-1;dy<=1;dy++)
+        for(int dx=-1;dx<=1;dx++){
+          if(dx==0&&dy==0)continue;
+          if(texture2D(uState,nb(vUv,vec2(float(dx),float(dy)))).g>0.5)n+=1.;
+        }
+      bool wasAlive=alive>0.5;
+      bool nextAlive=wasAlive?(n>=2.&&n<=3.):(n==3.);
+      float nextAliveVal=nextAlive?1.:0.;
+      float nextDisp=nextAlive?1.:disp*uTrail;
+      bool changed=nextAlive!=wasAlive;
+      float nextStasis=changed?0.:min(stasis+1./255.,1.);
+      if(uKillStatic>0.&&nextAlive){
+        float threshold=1.-uKillStatic;
+        if(nextStasis>=threshold&&hash(vUv)<uKillStatic*0.3){nextAliveVal=0.;nextDisp=disp*uTrail;nextStasis=0.;}
+      }
+      gl_FragColor=vec4(nextDisp,nextAliveVal,nextStasis,1.);
+    }`,
+});
+
+// ── Halftone display material ─────────────────────────────────
+const halftoneMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTex:        {value:null},
+    uResolution: {value:new THREE.Vector2(1,1)},
+    uMode:       {value:0},
+    uDensity:    {value:37},
+    uCellW:      {value:0.8},
+    uCellH:      {value:0.3},
+    uRound:      {value:1},
+    uRot:        {value:0},
+    uLow:        {value:0.01},
+    uMid:        {value:0.49},
+    uHigh:       {value:1},
+    uSpacing:    {value:0.08},
+    uSizeFromBrt:{value:0},
+    uColorMode:  {value:4},
+    uSolid:      {value:new THREE.Vector3(0.66,1,0.04)},
+    uGLow:       {value:new THREE.Vector3(0.10,0.20,0)},
+    uGMid:       {value:new THREE.Vector3(0.53,0.85,0)},
+    uGHigh:      {value:new THREE.Vector3(0.93,1,0.73)},
+    uBg:         {value:new THREE.Vector3(0,0,0)},
+    uPal0A:{value:new THREE.Vector3(0.392,0.318,0.224)},
+    uPal0B:{value:new THREE.Vector3(0.361,0.651,0.804)},
+    uPal1A:{value:new THREE.Vector3(0.894,0.302,0.263)},
+    uPal1B:{value:new THREE.Vector3(0.976,0.812,0.502)},
+    uPal2A:{value:new THREE.Vector3(0.306,0.365,0.008)},
+    uPal2B:{value:new THREE.Vector3(0.627,0.722,0.039)},
+    uPal3A:{value:new THREE.Vector3(0.812,0.184,0.118)},
+    uPal3B:{value:new THREE.Vector3(0.882,0.557,0.639)},
+    uPalPick:{value:1},
+  },
+  vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.);}`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uTex;
+    uniform vec2 uResolution;
+    uniform int uMode;
+    uniform float uDensity,uCellW,uCellH,uRound,uRot;
+    uniform float uLow,uMid,uHigh,uSpacing;
+    uniform int uSizeFromBrt,uColorMode;
+    uniform vec3 uSolid,uGLow,uGMid,uGHigh,uBg;
+    uniform vec3 uPal0A,uPal0B,uPal1A,uPal1B,uPal2A,uPal2B,uPal3A,uPal3B;
+    uniform int uPalPick;
+    float tone(float l){l=clamp(l,0.,1.);if(l<=uLow)return 0.;if(l>=uHigh)return 1.;if(l<uMid)return(l-uLow)/max(uMid-uLow,1e-4)*0.5;return 0.5+(l-uMid)/max(uHigh-uMid,1e-4)*0.5;}
+    vec3 grad(float t){t=clamp(t,0.,1.);return t<0.5?mix(uGLow,uGMid,t*2.):mix(uGMid,uGHigh,(t-.5)*2.);}
+    vec3 pal(int gi,float t){t=clamp(t,0.,1.);if(gi==0)return mix(uPal0A,uPal0B,t);if(gi==1)return mix(uPal1A,uPal1B,t);if(gi==2)return mix(uPal2A,uPal2B,t);return mix(uPal3A,uPal3B,t);}
+    float sdBox(vec2 p,vec2 h,float r){r=min(r,min(h.x,h.y));vec2 q=abs(p)-(h-r);return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+    void main(){
+      vec2 pix=vUv*uResolution;
+      vec2 ctr=uResolution*.5;
+      vec2 p=pix-ctr;
+      float c=cos(uRot),s=sin(uRot);
+      p=mat2(c,-s,s,c)*p+ctr;
+      float base=min(uResolution.x,uResolution.y)/uDensity;
+      vec2 csz=vec2(base*uCellW,base*uCellH);
+      vec2 ci=floor(p/csz);
+      vec2 cc=(ci+.5)*csz;
+      vec2 qb=mat2(c,s,-s,c)*(cc-ctr);
+      vec2 suv=(qb+ctr)/uResolution;
+      vec3 bg=uBg;
+      if(suv.x<0.||suv.x>1.||suv.y<0.||suv.y>1.){gl_FragColor=vec4(bg,1.);return;}
+      float l=texture2D(uTex,suv).r;
+      float t=tone(l);
+      if(t<0.01){gl_FragColor=vec4(bg,1.);return;}
+      float ts=uSizeFromBrt==1?t:1.;
+      vec2 lc=p-cc;
+      float gap=1.-uSpacing;
+      float clt;
+      if(uMode==0){vec2 hF=csz*.5*gap*ts;clt=clamp(lc.y/max(hF.y,.001)*.5+.5,0.,1.);}
+      else if(uMode==1){clt=clamp(pix.y/uResolution.y,0.,1.);}
+      else{clt=clamp(pix.x/uResolution.x,0.,1.);}
+      float mask=0.;
+      if(uMode==0){
+        vec2 h=csz*.5*gap*ts;float r=uRound*min(h.x,h.y);
+        float d=sdBox(lc,h,r);float aa=max(fwidth(d),.5);mask=1.-smoothstep(-aa,aa,d);
+      } else if(uMode==1){
+        float hw=csz.x*.5*gap*ts;float d=abs(lc.x)-hw;
+        float aa=max(fwidth(d),.5);mask=1.-smoothstep(-aa,aa,d);
+      } else {
+        float hh=csz.y*.5*gap*ts;float d=abs(lc.y)-hh;
+        float aa=max(fwidth(d),.5);mask=1.-smoothstep(-aa,aa,d);
+      }
+      vec3 fill;
+      if(uColorMode==0)fill=uSolid;
+      else if(uColorMode==1)fill=grad(t);
+      else if(uColorMode==2){float h=fract(sin(dot(ci,vec2(127.1,311.7)))*43758.5453);fill=pal(int(min(floor(h*4.),3.)),clt);}
+      else if(uColorMode==3){fill=pal(int(min(floor(t*4.),3.)),clt);}
+      else{fill=pal(uPalPick,t);}
+      gl_FragColor=vec4(mix(bg,fill,mask),1.);
+    }`,
+});
+
+// ── Scenes & render targets ───────────────────────────────────
+const simScene = new THREE.Scene();
+const simMesh  = new THREE.Mesh(quadGeo, seedMat);
+simScene.add(simMesh);
+const htScene  = new THREE.Scene();
+htScene.add(new THREE.Mesh(quadGeo, halftoneMat));
+
+let rtA, rtB, rtCurrent, rtNext, simW, simH;
+
+function makeRT(w, h) {
+  return new THREE.WebGLRenderTarget(w, h, {
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    format: THREE.RGBAFormat, type: THREE.UnsignedByteType,
+  });
+}
+
+function rebuildSim() {
+  if (rtA) { rtA.dispose(); rtB.dispose(); }
+  simW = state.simRes; simH = state.simRes;
+  rtA = makeRT(simW, simH); rtB = makeRT(simW, simH);
+  rtCurrent = rtA; rtNext = rtB;
+  golMat.uniforms.uResolution.value.set(simW, simH);
+  doSeed(false);
+}
+
+function doSeed(clear) {
+  seedMat.uniforms.uSeed.value  = Math.random() * 9999;
+  seedMat.uniforms.uFill.value  = state.fill / 100;
+  seedMat.uniforms.uClear.value = clear ? 1 : 0;
+  simMesh.material = seedMat;
+  renderer.setRenderTarget(rtCurrent);
+  renderer.render(simScene, quadCam);
+  renderer.setRenderTarget(null);
+}
+
+function stepGOL() {
+  golMat.uniforms.uState.value      = rtCurrent.texture;
+  golMat.uniforms.uTrail.value      = state.trail;
+  golMat.uniforms.uWrap.value       = state.wrap ? 1 : 0;
+  golMat.uniforms.uKillStatic.value = state.killStatic;
+  golMat.uniforms.uFrameSeed.value  = Math.random();
+  simMesh.material = golMat;
+  renderer.setRenderTarget(rtNext);
+  renderer.render(simScene, quadCam);
+  renderer.setRenderTarget(null);
+  const t = rtCurrent; rtCurrent = rtNext; rtNext = t;
+}
+
+// ── Sync uniforms ─────────────────────────────────────────────
+function syncUniforms() {
+  const u = halftoneMat.uniforms;
+  u.uMode.value        = state.mode;
+  u.uDensity.value     = state.density;
+  u.uCellW.value       = state.cellW;
+  u.uCellH.value       = state.cellH;
+  u.uRound.value       = state.round;
+  u.uRot.value         = state.rot * Math.PI / 180;
+  u.uSpacing.value     = state.spacing;
+  u.uSizeFromBrt.value = state.sizeFromBrt ? 1 : 0;
+  u.uLow.value         = state.low;
+  u.uMid.value         = state.mid;
+  u.uHigh.value        = state.high;
+  u.uColorMode.value   = state.colorMode;
+  u.uSolid.value.fromArray(state.solid);
+  u.uGLow.value.fromArray(state.gLow);
+  u.uGMid.value.fromArray(state.gMid);
+  u.uGHigh.value.fromArray(state.gHigh);
+  u.uBg.value.fromArray(state.bg);
+  u.uPalPick.value     = state.palPick;
+}
+
+// ── Resize ────────────────────────────────────────────────────
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  halftoneMat.uniforms.uResolution.value.set(Math.floor(w * dpr), Math.floor(h * dpr));
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Render loop ───────────────────────────────────────────────
+let stepAccum = 0;
+function render() {
+  if (state.running) {
+    stepAccum += state.speed;
+    const steps = Math.floor(stepAccum);
+    stepAccum -= steps;
+    for (let i = 0; i < steps; i++) stepGOL();
+  } else {
+    stepAccum = 0;
+  }
+  halftoneMat.uniforms.uTex.value = rtCurrent.texture;
+  renderer.setRenderTarget(null);
+  renderer.render(htScene, quadCam);
+  requestAnimationFrame(render);
+}
+
+// ── Preset system ─────────────────────────────────────────────
+const PRESET_KEYS = [
+  'simRes','speed','trail','fill','killStatic','wrap','brushSize',
+  'mode','density','cellW','cellH','round','rot','spacing',
+  'low','mid','high','colorMode','solid','gLow','gMid','gHigh','bg','palPick','sizeFromBrt','paintMode',
+  'tweenDuration',
+];
+const TWEEN_NUMERIC = ['speed','trail','fill','killStatic','density','cellW','cellH','round','rot','spacing','low','mid','high'];
+const TWEEN_VEC3    = ['solid','gLow','gMid','gHigh','bg'];
+const TWEEN_SNAP    = ['simRes','mode','colorMode','palPick','wrap','running','sizeFromBrt','paintMode','brushSize'];
+
+let tweenAnim = null;
+
+function applyPreset(settings) {
+  PRESET_KEYS.forEach(k => {
+    if (settings[k] !== undefined) state[k] = JSON.parse(JSON.stringify(settings[k]));
+  });
+  const needRebuild = settings.simRes !== undefined && settings.simRes !== state.simRes;
+  syncUniforms();
+  if (needRebuild) rebuildSim();
+}
+
+function tweenTo(target, onDone) {
+  const dur = (state.tweenDuration || 1.2) * 1000;
+  if (dur < 50) { applyPreset(target); if (onDone) onDone(); return; }
+
+  const from = {};
+  TWEEN_NUMERIC.forEach(k => from[k] = state[k]);
+  TWEEN_VEC3.forEach(k => from[k] = [...state[k]]);
+
+  if (tweenAnim) cancelAnimationFrame(tweenAnim.raf);
+
+  const startTime = performance.now();
+  const snap = {};
+  TWEEN_SNAP.forEach(k => { if (target[k] !== undefined) snap[k] = target[k]; });
+
+  function ease(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
+
+  function tick() {
+    const raw = Math.min((performance.now() - startTime) / dur, 1);
+    const t = ease(raw);
+    TWEEN_NUMERIC.forEach(k => {
+      if (target[k] !== undefined) state[k] = from[k] + (target[k] - from[k]) * t;
+    });
+    TWEEN_VEC3.forEach(k => {
+      if (target[k]) state[k] = from[k].map((v, i) => v + (target[k][i] - v) * t);
+    });
+    if (raw >= 1) {
+      Object.assign(state, snap);
+      const needRebuild = snap.simRes !== undefined;
+      syncUniforms();
+      if (needRebuild) rebuildSim();
+      tweenAnim = null;
+      if (onDone) onDone();
+      return;
+    }
+    syncUniforms();
+    tweenAnim = { raf: requestAnimationFrame(tick) };
+  }
+  tweenAnim = { raf: requestAnimationFrame(tick) };
+}
+
+// ── Bundled presets (from halftone-gol BUNDLED_PRESETS) ───────
+const BUNDLED_PRESETS = {"1":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"2":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":96,"cellW":1.71,"cellH":1.7,"round":0,"rot":0,"spacing":0.08,"low":0,"mid":0.11,"high":0.5,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"3":{"simRes":50,"speed":1,"trail":0.56,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":21,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"4":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":0,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"5":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":50,"cellW":1.71,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"6":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":106,"cellW":0.3,"cellH":1.7,"round":0.44,"rot":0,"spacing":0.08,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":2,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"7":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":55,"cellW":2.28,"cellH":2.5,"round":0.76,"rot":45,"spacing":0,"low":0,"mid":0.42,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":true,"tweenDuration":1.2,"paintMode":false},"8":{"simRes":50,"speed":1,"trail":0.94,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":3,"mode":1,"density":22,"cellW":1.87,"cellH":0.3,"round":0,"rot":0,"spacing":0.09,"low":0,"mid":0.42,"high":1,"colorMode":3,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.957,0.941,0.918],"palPick":0,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"9":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":2,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"10":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":1,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false},"11":{"simRes":20,"speed":0.25,"trail":0.05,"fill":20,"killStatic":0.47,"wrap":true,"brushSize":1,"mode":0,"density":37,"cellW":1.75,"cellH":1.76,"round":0,"rot":0,"spacing":0.02,"low":0.01,"mid":0.49,"high":1,"colorMode":4,"solid":[0.659,1,0.039],"gLow":[0.102,0.2,0],"gMid":[0.525,0.851,0],"gHigh":[0.933,1,0.729],"bg":[0.898,0.890,0.863],"palPick":2,"sizeFromBrt":false,"tweenDuration":1.2,"paintMode":false}};
+
+function triggerPreset(name) {
+  const preset = BUNDLED_PRESETS[name];
+  if (preset) tweenTo(preset);
+}
+
+// ── Section → preset mapping (same locations as pixel site) ──
+const SCROLL_MAP = [
+  ['section-hero',    '9'],
+  ['section-wl01',    '10'],
+  ['section-wl02',    '11'],
+  ['section-closing', '9'],
+];
+
+// ── IntersectionObserver ──────────────────────────────────────
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const row = SCROLL_MAP.find(r => r[0] === e.target.id);
+      if (row) triggerPreset(row[1]);
+    }
+  });
+}, { threshold: 0.15 });
+
+SCROLL_MAP.forEach(([id]) => {
+  const el = document.getElementById(id);
+  if (el) observer.observe(el);
+});
+
+// ── Boot ──────────────────────────────────────────────────────
+rebuildSim();
+syncUniforms();
+render();
+// Apply initial preset once ready
+triggerPreset('9');
+
+</script>
+</body>
+</html>
