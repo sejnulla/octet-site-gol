@@ -54,8 +54,12 @@ body {
   border-bottom: 1px solid var(--brd);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0 40px;
+}
+/* Logo pinned to the left edge; nav centered in the viewport */
+#hdr .logo { position: absolute; left: 40px; }
+#hdr nav {
+  margin: 0 auto;     /* center nav within the full-width header */
 }
 
 .logo {
@@ -336,6 +340,7 @@ footer {
 /* ── Mobile ──────────────────────────────────────────────────── */
 @media (max-width: 860px) {
   #hdr { padding: 0 20px; }
+  #hdr .logo { left: 20px; }
   #main { padding: 40px 0 100px; gap: 24px; }
   .section { width: calc(100% - 32px); padding: 48px 28px; }
   #footer-inner { padding: 28px 28px; flex-direction: column; gap: 16px; }
@@ -716,6 +721,33 @@ const halftoneMat = new THREE.ShaderMaterial({
     }`,
 });
 
+// ── Overlay / paint material ──────────────────────────────────
+const overlayMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uState:       {value:null},
+    uMode:        {value:0},          // 0 = paint
+    uMousePx:     {value:new THREE.Vector2(-9999,-9999)},
+    uSimSize:     {value:new THREE.Vector2(20,20)},
+    uScreenSize:  {value:new THREE.Vector2(1920,1080)},
+    uBrushRadius: {value:3},          // in screen pixels
+  },
+  vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position,1.);}`,
+  fragmentShader: `
+    precision highp float;
+    varying vec2 vUv;
+    uniform sampler2D uState;
+    uniform int uMode;
+    uniform vec2 uMousePx, uSimSize, uScreenSize;
+    uniform float uBrushRadius;
+    void main(){
+      vec4 cur=texture2D(uState,vUv);
+      // Paint: round brush measured in screen-pixel space
+      vec2 scaledDelta=(gl_FragCoord.xy-uMousePx)*(uScreenSize/uSimSize);
+      if(length(scaledDelta)<uBrushRadius){ gl_FragColor=vec4(1.,1.,0.,1.); return; }
+      gl_FragColor=cur;
+    }`,
+});
+
 // ── Scenes & render targets ───────────────────────────────────
 const simScene = new THREE.Scene();
 const simMesh  = new THREE.Mesh(quadGeo, seedMat);
@@ -738,6 +770,7 @@ function rebuildSim() {
   rtA = makeRT(simW, simH); rtB = makeRT(simW, simH);
   rtCurrent = rtA; rtNext = rtB;
   golMat.uniforms.uResolution.value.set(simW, simH);
+  overlayMat.uniforms.uSimSize.value.set(simW, simH);
   doSeed(false);
 }
 
@@ -800,15 +833,15 @@ resize();
 // ── Live paint on hover ───────────────────────────────────────
 // Hover anywhere on the page → paint GOL cells at cursor position
 const paintPx = new THREE.Vector2(-9999, -9999);
-let isHovering = false;
+let paintUntil = 0;   // keep painting for a short window after the last move
 
-document.addEventListener('mousemove', e => {
+document.addEventListener('pointermove', e => {
   const mx = e.clientX / window.innerWidth;
   const my = e.clientY / window.innerHeight;
   paintPx.set(mx * simW, (1 - my) * simH);
-  isHovering = true;
-});
-document.addEventListener('mouseleave', () => { isHovering = false; });
+  paintUntil = performance.now() + 120;  // paint along the cursor path
+}, { passive: true });
+document.addEventListener('pointerleave', () => { paintUntil = 0; });
 
 function doPaint(px) {
   const dpr = renderer.getPixelRatio();
@@ -818,12 +851,15 @@ function doPaint(px) {
   overlayMat.uniforms.uSimSize.value.set(simW, simH);
   overlayMat.uniforms.uScreenSize.value.set(
     window.innerWidth * dpr, window.innerHeight * dpr);
+  // brush radius: brushSize cells → screen pixels (height as reference)
   overlayMat.uniforms.uBrushRadius.value =
-    state.brushSize * (window.innerHeight * dpr / simH);
+    Math.max(state.brushSize, 1.5) * (window.innerHeight * dpr / simH);
+  // Read rtCurrent → write rtNext → swap (never read+write same target)
   simMesh.material = overlayMat;
-  renderer.setRenderTarget(rtCurrent);
+  renderer.setRenderTarget(rtNext);
   renderer.render(simScene, quadCam);
   renderer.setRenderTarget(null);
+  const t = rtCurrent; rtCurrent = rtNext; rtNext = t;
 }
 
 // ── Render loop ───────────────────────────────────────────────
@@ -837,7 +873,7 @@ function render() {
   } else {
     stepAccum = 0;
   }
-  if (isHovering) doPaint(paintPx);
+  if (performance.now() < paintUntil) doPaint(paintPx);
   halftoneMat.uniforms.uTex.value = rtCurrent.texture;
   renderer.setRenderTarget(null);
   renderer.render(htScene, quadCam);
@@ -922,15 +958,29 @@ const SCROLL_MAP = [
   ['section-closing', '9'],
 ];
 
-// ── IntersectionObserver ──────────────────────────────────────
+// ── Scroll-spy ────────────────────────────────────────────────
+// A thin detection band at viewport center decides the active section.
+// Tracking a visible set + only firing on *change* makes this
+// deterministic in both scroll directions and avoids re-tweening the
+// same preset (hero & closing both map to '9').
+const visible = new Set();
+let activePreset = null;
+
+function refreshActive() {
+  // First mapped section currently crossing the center band wins.
+  const row = SCROLL_MAP.find(([id]) => visible.has(id));
+  if (!row || row[1] === activePreset) return;
+  activePreset = row[1];
+  triggerPreset(activePreset);
+}
+
 const observer = new IntersectionObserver(entries => {
   entries.forEach(e => {
-    if (e.isIntersecting) {
-      const row = SCROLL_MAP.find(r => r[0] === e.target.id);
-      if (row) triggerPreset(row[1]);
-    }
+    if (e.isIntersecting) visible.add(e.target.id);
+    else visible.delete(e.target.id);
   });
-}, { threshold: 0.15 });
+  refreshActive();
+}, { threshold: 0, rootMargin: '-45% 0px -45% 0px' });
 
 SCROLL_MAP.forEach(([id]) => {
   const el = document.getElementById(id);
@@ -941,8 +991,9 @@ SCROLL_MAP.forEach(([id]) => {
 rebuildSim();
 syncUniforms();
 render();
-// Apply initial preset once ready
-triggerPreset('9');
+// Apply initial preset once ready (hero also maps to '9')
+activePreset = '9';
+applyPreset(BUNDLED_PRESETS['9']);
 
 </script>
 </body>
